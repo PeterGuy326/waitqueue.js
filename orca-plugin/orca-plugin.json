@@ -1,0 +1,46 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "waitqueue-agents",
+  "name": "WaitQueue for Agents",
+  "version": "0.8.11",
+  "description": "Queue agent tasks and adapt parallel launches to the local machine's load, with an optional same-user socket for agent tools.",
+  "engines": { "orca": ">=1.4.259" },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "capabilities": [
+    { "kind": "agent:launch" },
+    { "kind": "agent:read" },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "storage:own" },
+    { "kind": "settings:own" }
+  ],
+  "contributes": {
+    "commands": [{ "id": "waitqueue-bot-dispatch", "title": "WaitQueue: Bot Dispatch" }],
+    "panels": [
+      { "id": "queue", "title": "Bot Queue", "icon": "activity", "entry": "src/panel.tsx", "ui": "components" },
+      { "id": "order", "title": "等待队列排序", "icon": "activity", "entry": "src/queue-order.html" }
+    ],
+    "events": [{ "on": "agent.status.changed" }],
+    "statusBarItems": [{ "id": "queue", "text": "Agent queue", "icon": "blocks" }],
+    "settings": [
+      {
+        "key": "externalTools",
+        "title": "Allow Skill and Magpie access",
+        "description": "Accept task submissions from your account over a private Unix socket on macOS and Linux.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "maxConcurrency",
+        "title": "Maximum concurrent tasks",
+        "description": "The queue can use fewer slots when the host is busy.",
+        "type": "integer",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 12
+      }
+    ]
+  }
+}
