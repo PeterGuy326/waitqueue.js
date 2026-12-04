@@ -1,0 +1,7 @@
+{
+  "name": "waitqueue",
+  "version": "0.2.0",
+  "description": "Submit, inspect, and cancel tasks in the local Orca WaitQueue from Magpie.",
+  "type": "module",
+  "main": "index.mjs"
+}

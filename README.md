@@ -11,6 +11,8 @@
 
 > 当前定位是内部服务与二次开发基础设施。项目内置可选 Bearer token、精确回调 origin 允许列表、请求大小限制和轻量限流；为兼容本地开发，token 与允许列表默认为空，共享或生产环境必须显式开启并放在带 TLS 和用户认证的网关之后。
 
+桌面 Orca 可以使用 [WaitQueue for Agents](orca-plugin/README.md)。它在本机为 Codex 和 Claude Code 排队，随主机负载调节并发，并向 [Agent Skill](skills/waitqueue/SKILL.md) 和 [Magpie 插件](magpie-plugin/waitqueue/package.json) 提供同一队列。
+
 ## 它解决什么问题
 
 当业务任务已经存在，但需要统一控制“什么时候执行、同时最多执行多少个、何时释放槽位”时，可以用 WaitQueue 把调度逻辑从业务服务中拆出来：
@@ -59,6 +61,9 @@
 │   ├── src/reliability/        # Redis 状态机、租约、退避与 DLQ
 │   └── test/                   # Node.js 契约测试
 ├── admin-dashboard/            # Next.js + React 轻量实时控制台
+├── orca-plugin/                # Orca 桌面 Agent 调度插件
+├── magpie-plugin/              # Magpie 的 Agent 工具插件
+├── skills/waitqueue/           # 可独立安装的 Agent Skill
 ├── examples/mock-hook.mjs      # 可直接运行的最小回调服务
 ├── Dockerfile                  # API、迁移器、控制台与示例回调的多阶段镜像
 ├── compose.yaml                # MySQL + Redis + API + 控制台一键编排
