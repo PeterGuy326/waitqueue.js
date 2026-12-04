@@ -1,5 +1,5 @@
 import {
-  atom, Badge, Box, Collapsible, IconButton, Image, plugin, Progress, read, RelativeTime, Row,
+  atom, Badge, Box, Button, Collapsible, IconButton, Image, plugin, Progress, read, RelativeTime, Row,
   Separator, set, Skeleton, Spinner, Stack, Tab, Tabs, Text, type PanelContext
 } from 'orca'
 import type { Bot, BotBoard, BotBoardView, BotDispatch, BotQueue, BotRun, DispatchTask, HostTelemetry } from './protocol'
@@ -52,6 +52,12 @@ function openChat(machineId: string, row: { chatId: string; botId: string }) {
   void act(() => plugin.request('bot.open', { machineId, chatId: row.chatId, botId: row.botId }))
 }
 
+const subagentState: Record<string, string> = {
+  working: '运行中', monitoring: '监控中', waiting: '等待中', blocked: '阻塞',
+  idle: '空闲', done: '已结束', succeeded: '已完成', failed: '失败', cancelled: '已取消',
+  unverifiable: '状态待核验', unknown: '结果待核验'
+}
+
 function RunningRow({ row, bot, machineId, managed = false }: {
   row: BotRun; bot: Bot; machineId: string; managed?: boolean
 }) {
@@ -65,13 +71,13 @@ function RunningRow({ row, bot, machineId, managed = false }: {
         </Box>
         <Box shrink={false} direction="row" gap="xs" align="center">
           <Badge tone={row.state === 'working' ? 'success' : 'warning'}>
-            {row.state === 'working' ? '运行中' : '等你确认'}
+            {row.backgroundOnly ? '子 Agent 运行中' : row.state === 'working' ? '运行中' : '等你确认'}
           </Badge>
           <IconButton icon="open-external" label={`打开会话：${row.chatTitle}`} tooltip="打开会话" size="xs" variant="ghost"
             disabled={read(busy)} onPress={() => openChat(machineId, row)} />
         </Box>
       </Row>
-      {row.state === 'working' ? (
+      {row.state === 'working' && !row.backgroundOnly ? (
         <Row gap="sm" align="center">
           {row.progress ? (
             <Box grow direction="row" gap="xs" align="center">
@@ -89,6 +95,18 @@ function RunningRow({ row, bot, machineId, managed = false }: {
             <Text size="xs" muted>已用 <RelativeTime at={row.startedAt} format="duration" /></Text>
           </Box> : null}
         </Row>
+      ) : null}
+      {row.subagents?.length ? (
+        <Collapsible title={`子 Agent · ${row.subagents.length}`}>
+          <Stack gap="xs">
+            {row.subagents.map((agent) => (
+              <Row key={agent.id} gap="xs" align="center">
+                <Box grow><Text size="xs" truncate>{agent.title}</Text></Box>
+                <Text size="xs" muted>{subagentState[agent.state] ?? '状态待核验'}</Text>
+              </Row>
+            ))}
+          </Stack>
+        </Collapsible>
       ) : null}
     </Stack>
   )
@@ -287,7 +305,12 @@ function Board({ board, machineId }: { board: BotBoard | null; machineId: string
       <Separator />
       <Row justify="between">
         <Text weight="medium">等待队列</Text>
-        <Badge tone="neutral">{totalPending} 条</Badge>
+        <Row gap="xs" align="center">
+          <Badge tone="neutral">{totalPending} 条</Badge>
+          {pending.some(({ fence, tasks }) => fence !== null && tasks.length > 1)
+            ? <Button size="sm" variant="ghost" disabled={read(busy)}
+              onPress={() => void act(() => plugin.request('bot.openOrder', null))}>拖拽排序</Button> : null}
+        </Row>
       </Row>
       {!totalPending && board && !board.incomplete ? <Text muted size="xs">Bot 会话中暂无等待任务</Text> : null}
       {pending.map((queue) => {

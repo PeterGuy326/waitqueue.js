@@ -3,7 +3,7 @@
   "execution": "trusted-worker",
   "id": "waitqueue-agents",
   "name": "WaitQueue for Agents",
-  "version": "0.8.9",
+  "version": "0.8.10",
   "description": "Queue agent tasks and adapt parallel launches to the local machine's load, with an optional same-user socket for agent tools.",
   "engines": { "orca": ">=1.4.259" },
   "pluginApi": 1,
@@ -19,7 +19,8 @@
   "contributes": {
     "commands": [{ "id": "waitqueue-bot-dispatch", "title": "WaitQueue: Bot Dispatch" }],
     "panels": [
-      { "id": "queue", "title": "Bot Queue", "icon": "activity", "entry": "src/panel.tsx", "ui": "components" }
+      { "id": "queue", "title": "Bot Queue", "icon": "activity", "entry": "src/panel.tsx", "ui": "components" },
+      { "id": "order", "title": "等待队列排序", "icon": "activity", "entry": "src/queue-order.html" }
     ],
     "events": [{ "on": "agent.status.changed" }],
     "statusBarItems": [{ "id": "queue", "text": "Agent queue", "icon": "blocks" }],

@@ -99,14 +99,25 @@ export function registerBotBoard(orca, dispatch) {
       return result
     })
   }
-  orca.panels.handle('bot.move', async ({ machineId, chatId, id, direction, neighborId, fence }) => {
+  orca.panels.handle('bot.openOrder', async () => {
+    const cli = bundledCli()
+    if (!cli) throw new Error('Orca 运行时不可用。')
+    const { value } = await readCli(cli, ['plugin', 'list'])
+    const plugin = value?.plugins?.find((entry) => entry.status === 'running' &&
+      entry.pluginKey.endsWith('.waitqueue-agents') && entry.panels?.some(({ id }) => id === 'order'))
+    if (!plugin || !(await readCli(cli, ['plugin', 'open', plugin.pluginKey, '--panel', 'order'])).value) {
+      throw new Error('暂时无法打开等待队列排序。')
+    }
+    return null
+  })
+  orca.panels.handle('bot.move', async ({ machineId, chatId, id, direction, neighborId, fence, expectedOrder }) => {
     if (selected !== machineId || !board?.queues.some((queue) =>
       queue.chatId === chatId && queue.fence === fence && queue.tasks.some((task) => task.id === id))) {
       throw new Error('切换了机器或队列已变化。')
     }
     await running
     try {
-      await moveBotTask(await createBotClient(machineId), { chatId, id, direction, neighborId, fence })
+      await moveBotTask(await createBotClient(machineId), { chatId, id, direction, neighborId, fence, expectedOrder })
     } finally {
       await refresh()
     }

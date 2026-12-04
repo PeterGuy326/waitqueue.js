@@ -45,7 +45,8 @@ export async function createBotClient(environment, cli = bundledCli()) {
     caps.PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
     caps.AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
     caps.AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
-    caps.AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY
+    caps.AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
+    'agent-session.background-task-child-views.v1'
   ].filter(Boolean)
   return {
     async call(method, params) {
@@ -186,6 +187,17 @@ export async function readBotMachines(cli = bundledCli()) {
   }))
 }
 
+function sessionSubagents(roster) {
+  const rows = roster?.children ?? [
+    ...(roster?.tasks ?? []), ...(roster?.settledTasks ?? []).map((row) => ({ ...row, membership: 'settled' }))
+  ]
+  return rows.filter((row) => row.kind === 'agent').map((row) => ({
+    id: row.id,
+    title: firstLine(row.description) || row.name || row.agentType || '子 Agent',
+    state: row.outcome ?? (row.membership === 'settled' ? 'done' : row.state ?? 'working')
+  }))
+}
+
 export async function readBotBoard(machineId, cli = bundledCli()) {
   const client = await createBotClient(machineId, cli)
   const { bots } = await client.call('bots.list')
@@ -221,7 +233,10 @@ export async function readBotBoard(machineId, cli = bundledCli()) {
     const page = pages[index].status === 'fulfilled' ? pages[index].value : null
     if (!page || !Object.hasOwn(page, 'queuedMessages')) missing++
     const needsInput = Boolean(page?.actionablePromptIds?.length)
-    if (page?.working || needsInput) {
+    const subagents = sessionSubagents(page?.backgroundTasks)
+    const hasLiveSubagents = subagents.some(({ state }) =>
+      ['working', 'running', 'monitoring', 'waiting', 'blocked'].includes(state))
+    if (page?.working || needsInput || hasLiveSubagents) {
       const turn = page.latestTurn?.turn
       const userItemId = turn?.userItemId
       let userMessage = page.items?.find(({ itemId }) => itemId === userItemId)
@@ -238,7 +253,9 @@ export async function readBotBoard(machineId, cli = bundledCli()) {
         title: messageTitle(userMessage?.body) || (chat.title && chat.title !== 'Home' ? chat.title : '主页会话'),
         state: needsInput ? 'waiting' : 'working',
         startedAt: turn?.startedAt ?? null,
-        progress: turnProgress(page)
+        progress: page.working ? turnProgress(page) : null,
+        backgroundOnly: !page.working && !needsInput,
+        subagents
       })
     }
     const waiting = page ? cards(page) : []
@@ -253,13 +270,17 @@ export async function readBotBoard(machineId, cli = bundledCli()) {
   return { roster, running, queues, incomplete: missing > 0 }
 }
 
-export async function moveBotTask(client, { chatId, id, neighborId, direction, fence }) {
+export async function moveBotTask(client, { chatId, id, neighborId, direction, fence, expectedOrder }) {
   if (!Number.isInteger(fence) || !['up', 'down'].includes(direction)) throw new Error('此任务暂时无法调整顺序。')
   const page = await history(client, chatId)
   const waiting = cards(page).filter(({ state }) => state === 'waiting')
   const at = waiting.findIndex((entry) => entry.id === id)
-  const neighbor = waiting[at + (direction === 'up' ? -1 : 1)]
-  if (at < 0 || neighbor?.id !== neighborId || page.fence !== fence) {
+  const destination = waiting.findIndex((entry) => entry.id === neighborId)
+  const orderMatches = expectedOrder === undefined
+    ? destination === at + (direction === 'up' ? -1 : 1)
+    : Array.isArray(expectedOrder) && expectedOrder.length === waiting.length &&
+      waiting.every((entry, index) => entry.id === expectedOrder[index])
+  if (at < 0 || destination < 0 || at === destination || !orderMatches || page.fence !== fence) {
     throw new Error('队列已变化，请按当前顺序重试。')
   }
   const method = 'agentSession.queuedMessageMove'

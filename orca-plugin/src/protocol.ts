@@ -95,6 +95,7 @@ declare module 'orca' {
 }
 
 export type Bot = { id: string; name: string; avatar: string | null; paused: boolean }
+export type BotSubagent = { id: string; title: string; state: string }
 export type BotRun = {
   botId: string
   chatId: string
@@ -103,6 +104,8 @@ export type BotRun = {
   state: 'working' | 'waiting'
   startedAt: number | null
   progress: { completed: number; total: number } | null
+  backgroundOnly?: boolean
+  subagents?: BotSubagent[]
 }
 export type BotQueue = {
   botId: string
@@ -143,8 +146,9 @@ declare module 'orca' {
   interface PluginRequests {
     'bot.read': { input: null; output: BotBoardView }
     'bot.select': { input: { id: string }; output: null }
+    'bot.openOrder': { input: null; output: null }
     'bot.move': {
-      input: { machineId: string; chatId: string; id: string; direction: 'up' | 'down'; neighborId: string; fence: number }
+      input: { machineId: string; chatId: string; id: string; direction: 'up' | 'down'; neighborId: string; fence: number; expectedOrder?: string[] }
       output: boolean
     }
     'bot.open': { input: { machineId: string; botId: string; chatId: string }; output: null }
