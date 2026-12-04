@@ -312,7 +312,9 @@ function Board({ board, machineId }: { board: BotBoard | null; machineId: string
               onPress={() => void act(() => plugin.request('bot.openOrder', null))}>拖拽排序</Button> : null}
         </Row>
       </Row>
-      {!totalPending && board && !board.incomplete ? <Text muted size="xs">Bot 会话中暂无等待任务</Text> : null}
+      {!totalPending && board && !board.incomplete ? (
+        <Text muted size="xs">{roster.length ? 'Bot 会话中暂无等待任务' : '这台机器暂无 Bot，可切换到 Bot 所在机器'}</Text>
+      ) : null}
       {pending.map((queue) => {
         const bot = bots.get(queue.botId)
         return bot ? <WaitingLane key={queue.chatId} queue={queue} bot={bot} machineId={machineId} /> : null

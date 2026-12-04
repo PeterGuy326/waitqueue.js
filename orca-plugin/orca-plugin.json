@@ -3,7 +3,7 @@
   "execution": "trusted-worker",
   "id": "waitqueue-agents",
   "name": "WaitQueue for Agents",
-  "version": "0.8.10",
+  "version": "0.8.11",
   "description": "Queue agent tasks and adapt parallel launches to the local machine's load, with an optional same-user socket for agent tools.",
   "engines": { "orca": ">=1.4.259" },
   "pluginApi": 1,

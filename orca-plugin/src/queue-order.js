@@ -97,17 +97,30 @@ function render() {
   machine.value = view.selected ?? ''
   machine.disabled = busy || !view.selected
   const board = view.board
-  const bots = new Map((board?.roster ?? []).map((bot) => [bot.id, bot.name]))
+  const bots = new Map((board?.roster ?? []).map((bot) => [bot.id, bot]))
   const waiting = (board?.queues ?? []).map((q) => ({ ...q, tasks: q.tasks.filter((task) => task.state === 'waiting') }))
     .filter(({ tasks }) => tasks.length)
+  const empty = board?.incomplete ? '部分 Bot 会话暂不可读' : bots.size ? 'Bot 会话中暂无等待任务' : '这台机器暂无 Bot，可切换到 Bot 所在机器'
   status.textContent = error || (busy ? '正在更新队列' : view.status === 'unavailable' ? '暂时无法读取队列' :
-    view.status === 'loading' ? '正在读取等待队列' : !waiting.length ? 'Bot 会话中暂无等待任务' : '拖动任务至同一会话中的目标位置')
+    view.status === 'loading' ? '正在读取等待队列' : !waiting.length ? empty : '拖动任务至同一会话中的目标位置')
   queues.replaceChildren(...waiting.map((queue) => {
     const section = node('section', '')
     const list = node('ol', '')
     list.append(...queue.tasks.map((task, index) => rowFor(queue, task, index)))
     const bot = bots.get(queue.botId)
-    section.append(node('h2', bot ? `${bot} · ${queue.title}` : queue.title), list)
+    const heading = node('h2', '')
+    if (bot) {
+      const avatar = node('span', Array.from(bot.name)[0] ?? '', { className: 'bot-avatar' })
+      avatar.setAttribute('aria-hidden', 'true')
+      if (bot.avatar) {
+        const image = node('img', '', { src: `../${bot.avatar}`, alt: '' })
+        image.onerror = () => image.remove()
+        avatar.append(image)
+      }
+      heading.append(avatar)
+    }
+    heading.append(bot ? `${bot.name} · ${queue.title}` : queue.title)
+    section.append(heading, list)
     return section
   }))
 }
