@@ -50,6 +50,7 @@ test('Skill, Magpie and Orca share one queue and retry receipt', { skip: process
         handle: (name, handler) => handlers.set(name, handler),
         post: (_, snapshot) => { if (snapshot.bridgeStatus === 'ready') ready.resolve() }
       },
+      commands: { register() {} },
       events: { on() {} },
       log() {},
       host: { call: async (method) => {

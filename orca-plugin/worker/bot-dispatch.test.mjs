@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createBotDispatcher } from './bot-dispatch.mjs'
+import { routeBotDispatch } from './bot-routing.mjs'
 
-test('raising the cap admits the next task in the saved waiting order', { timeout: 12_000 }, async () => {
+test('an installed paired dispatcher admits the next task in its saved waiting order', { timeout: 12_000 }, async () => {
+  const machineId = 'dddddddd-dddd-dddd-dddd-dddddddddddd'
   let storage = null
   const turns = new Map()
   const sent = []
+  const commands = new Map()
   const client = {
     operationId: () => `operation-${turns.size}`,
     fingerprint: () => 'fingerprint',
@@ -42,39 +45,57 @@ test('raising the cap admits the next task in the saved waiting order', { timeou
       async set(_key, value) { storage = structuredClone(value) }
     },
     panels: { handle() {}, post() {} },
+    commands: { register: (id, handler) => commands.set(id, handler) },
     log() {}
   }
-  const dispatcher = createBotDispatcher(orca, { connect: async () => client })
+  const dispatcher = createBotDispatcher(orca, { connect: async (target) => {
+    assert.equal(target, 'local')
+    return client
+  } })
+  routeBotDispatch(orca, dispatcher)
+  const router = routeBotDispatch({ panels: { handle() {} }, commands: { register() {} } }, dispatcher, async (target) => {
+    assert.equal(target, machineId)
+    return { async call(method, params) {
+      if (method === 'plugins.list') return [{
+        pluginKey: 'peterguy326.waitqueue-agents', status: 'idle', isDev: false,
+        commands: [{ id: 'waitqueue-bot-dispatch' }]
+      }]
+      assert.equal(method, 'plugins.invokeCommand')
+      assert.equal(params.pluginKey, 'peterguy326.waitqueue-agents')
+      return commands.get(params.commandId)(params.args)
+    } }
+  })
   async function until(states) {
     const deadline = Date.now() + 4_500
     while (Date.now() < deadline) {
-      const { tasks } = await dispatcher.snapshot()
+      const { tasks } = await router.snapshot({ machineId })
       const actual = tasks.map(({ state }) => state)
       if (JSON.stringify(actual) === JSON.stringify(states)) return tasks
       await delay(25)
     }
-    assert.deepEqual((await dispatcher.snapshot()).tasks.map(({ state }) => state), states)
+    assert.deepEqual((await router.snapshot({ machineId })).tasks.map(({ state }) => state), states)
   }
   try {
-    await dispatcher.limit({ machineId: 'local', value: 1 })
-    await dispatcher.enqueue({ machineId: 'local', botId: '11111111-1111-1111-1111-111111111111', prompt: 'First' })
-    const secondRequest = await dispatcher.enqueue({ machineId: 'local', botId: '22222222-2222-2222-2222-222222222222', prompt: 'Second' })
-    const thirdRequest = await dispatcher.enqueue({ machineId: 'local', botId: '22222222-2222-2222-2222-222222222222', prompt: 'Third' })
+    await router.limit({ machineId, value: 1 })
+    await router.enqueue({ machineId, botId: '11111111-1111-1111-1111-111111111111', prompt: 'First' })
+    const secondRequest = await router.enqueue({ machineId, botId: '22222222-2222-2222-2222-222222222222', prompt: 'Second' })
+    const thirdRequest = await router.enqueue({ machineId, botId: '22222222-2222-2222-2222-222222222222', prompt: 'Third' })
     const [first, second] = await until(['running', 'queued', 'queued'])
+    assert.equal(first.machineId, machineId)
     assert.equal(first.chatId, 'session-0')
     assert.equal(second.chatId, undefined)
     assert.deepEqual(sent, ['session-0'])
-    await dispatcher.move({ machineId: 'local', id: thirdRequest.id, neighborId: secondRequest.id, direction: 'up' })
+    await router.move({ machineId, id: thirdRequest.id, neighborId: secondRequest.id, direction: 'up' })
     assert.deepEqual((await dispatcher.snapshot()).tasks.map(({ id }) => id), [first.id, thirdRequest.id, secondRequest.id])
-    await assert.rejects(dispatcher.move({
-      machineId: 'local', id: thirdRequest.id, neighborId: secondRequest.id, direction: 'up'
+    await assert.rejects(router.move({
+      machineId, id: thirdRequest.id, neighborId: secondRequest.id, direction: 'up'
     }), /等待队列已变化/)
-    await dispatcher.limit({ machineId: 'local', value: 2 })
+    await router.limit({ machineId, value: 2 })
     const [, admitted, stillWaiting] = await until(['running', 'running', 'queued'])
     assert.equal(admitted.id, thirdRequest.id)
     assert.equal(stillWaiting.id, secondRequest.id)
     assert.deepEqual(sent, ['session-0', 'session-1'])
-    await dispatcher.limit({ machineId: 'local', value: 1 })
+    await router.limit({ machineId, value: 1 })
     assert.deepEqual((await dispatcher.snapshot()).tasks.map(({ state }) => state), ['running', 'running', 'queued'])
   } finally {
     dispatcher.stop()

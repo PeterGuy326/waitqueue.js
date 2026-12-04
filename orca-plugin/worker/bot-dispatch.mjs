@@ -126,8 +126,9 @@ export function createBotDispatcher(orca, { connect = createBotClient, onWork = 
     return { value }
   }
 
-  async function cancel({ id }) {
+  async function cancel({ id, machineId = 'local' }) {
     await update(id, (task) => {
+      if (task.machineId !== machineId) throw new Error('任务不在这台机器的队列中。')
       if (task.state !== 'queued') throw new Error('只有等待派发的任务可以撤回。')
       return { state: 'cancelled' }
     })
