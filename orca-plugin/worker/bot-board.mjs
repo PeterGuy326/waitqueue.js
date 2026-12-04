@@ -92,7 +92,7 @@ export function registerBotBoard(orca, dispatch) {
   })
   orca.panels.handle('bot.select', ({ id }) => select(id).then(() => null))
   orca.panels.handle('bot.dispatch.status', () => dispatch.snapshot())
-  for (const method of ['enqueue', 'limit', 'move', 'cancel']) {
+  for (const method of ['limit', 'move', 'cancel']) {
     orca.panels.handle(`bot.dispatch.${method}`, async (args) => {
       const result = await dispatch[method](args)
       if (args.machineId === selected) void refreshDispatch()

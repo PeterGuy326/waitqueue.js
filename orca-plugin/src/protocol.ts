@@ -150,10 +150,6 @@ declare module 'orca' {
     'bot.open': { input: { machineId: string; botId: string; chatId: string }; output: null }
     'bot.dispatch.status': { input: null; output: BotDispatch }
     'bot.dispatch.limit': { input: { machineId: string; value: number }; output: { value: number } }
-    'bot.dispatch.enqueue': {
-      input: { machineId: string; botId: string; prompt: string }
-      output: { id: string }
-    }
     'bot.dispatch.cancel': { input: { machineId: string; id: string }; output: boolean }
     'bot.dispatch.move': {
       input: { machineId: string; id: string; neighborId: string; direction: 'up' | 'down' }

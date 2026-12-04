@@ -1,6 +1,6 @@
 import {
-  atom, Badge, Box, Button, Collapsible, IconButton, Image, plugin, Progress, read, RelativeTime, Row,
-  Select, Separator, set, Skeleton, Spinner, Stack, Tab, Tabs, Text, Textarea, type PanelContext
+  atom, Badge, Box, Collapsible, IconButton, Image, plugin, Progress, read, RelativeTime, Row,
+  Separator, set, Skeleton, Spinner, Stack, Tab, Tabs, Text, type PanelContext
 } from 'orca'
 import type { Bot, BotBoard, BotBoardView, BotDispatch, BotQueue, BotRun, DispatchTask, HostTelemetry } from './protocol'
 import { HostMonitor } from './host-monitor'
@@ -12,8 +12,6 @@ const busy = atom(false)
 const error = atom('')
 const dispatch = atom<BotDispatch | null>(null)
 const telemetry = atom<HostTelemetry | null>(null)
-const targetBot = atom('')
-const draft = atom('')
 
 function report(cause: unknown) {
   set(error, cause instanceof Error ? cause.message : String(cause))
@@ -179,32 +177,6 @@ function DispatchControls({ machineId, limit, occupied }: { machineId: string; l
   )
 }
 
-function SubmitTask({ machineId, bots }: { machineId: string; bots: Bot[] }) {
-  const choices = bots.filter((bot) => !bot.paused)
-  if (!choices.length) return null
-  const botId = choices.some(({ id }) => id === read(targetBot)) ? read(targetBot) : ''
-  const submit = () => {
-    if (!botId || !read(draft).trim()) return
-    void act(async () => {
-      await plugin.request('bot.dispatch.enqueue', { machineId, botId, prompt: read(draft) })
-      set(draft, '')
-    })
-  }
-  return (
-    <Collapsible title="提交 Bot 任务">
-      <Stack gap="sm">
-        <Select label="执行 Bot" value={botId} placeholder="选择 Bot"
-          options={choices.map(({ id, name }) => ({ value: id, label: name }))}
-          disabled={read(busy)} onChange={(value) => set(targetBot, value)} />
-        <Textarea label="任务" placeholder="描述你要 Bot 做什么" rows={3} maxLength={4096}
-          value={read(draft)} onChange={(value) => set(draft, value)} onSubmit={submit}
-          disabled={read(busy)} />
-        <Button size="sm" disabled={!botId || !read(draft).trim() || read(busy)} onPress={submit}>加入派发队列</Button>
-      </Stack>
-    </Collapsible>
-  )
-}
-
 function DispatchRow({ task, bot, waiting, awaitingInput }: {
   task: DispatchTask
   bot?: Bot
@@ -299,8 +271,9 @@ function Board({ board, machineId }: { board: BotBoard | null; machineId: string
   return (
     <Stack gap="sm">
       <Row justify="between" align="center" gap="sm" wrap>
-        <Text weight="medium">并发队列</Text>
-        {limit === null ? null : <DispatchControls machineId={machineId} limit={limit} occupied={occupied.length} />}
+        <Text weight="medium">Bot 会话</Text>
+        {limit !== null && (waiting.length > 0 || occupied.length > 0)
+          ? <DispatchControls machineId={machineId} limit={limit} occupied={occupied.length} /> : null}
       </Row>
       {machineId !== 'local' && view.dispatchStatus === 'unavailable' ? (
         <Text muted size="xs">暂时连不上这台机器的 WaitQueue 调度器</Text>
@@ -316,19 +289,18 @@ function Board({ board, machineId }: { board: BotBoard | null; machineId: string
         <Text weight="medium">等待队列</Text>
         <Badge tone="neutral">{totalPending} 条</Badge>
       </Row>
-      {!totalPending && snapshot && board && !board.incomplete ? <Text muted size="xs">当前没有等待派发的任务</Text> : null}
+      {!totalPending && board && !board.incomplete ? <Text muted size="xs">Bot 会话中暂无等待任务</Text> : null}
+      {pending.map((queue) => {
+        const bot = bots.get(queue.botId)
+        return bot ? <WaitingLane key={queue.chatId} queue={queue} bot={bot} machineId={machineId} /> : null
+      })}
+      {waiting.length ? <Text size="xs" muted>WaitQueue 派发</Text> : null}
       {waiting.map((task, index) => (
         <DispatchRow key={task.id} task={task} bot={bots.get(task.botId)} waiting={{
           position: index + 1, before: waiting[index - 1]?.id, after: waiting[index + 1]?.id,
           botOccupied: occupiedBots.has(task.botId)
         }} />
       ))}
-      {pending.length ? <Text size="xs" muted>Orca 原生会话</Text> : null}
-      {pending.map((queue) => {
-        const bot = bots.get(queue.botId)
-        return bot ? <WaitingLane key={queue.chatId} queue={queue} bot={bot} machineId={machineId} /> : null
-      })}
-      {snapshot ? <SubmitTask machineId={machineId} bots={roster} /> : null}
       {totalHeld ? (
         <Stack gap="sm">
           <Separator />
